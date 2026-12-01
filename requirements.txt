@@ -1,6 +1,8 @@
-PyJWT
-pwdlib
-pwdlib[argon2]
-FastAPI
-SQLAlchemy
+fastapi
+uvicorn[standard]
+sqlalchemy
 pydantic-settings
+PyJWT
+pwdlib[argon2]
+psycopg[binary]
+python-multipart

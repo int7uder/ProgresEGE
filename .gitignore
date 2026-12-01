@@ -1,20 +1,15 @@
-# Секреты и настройки
+.git
+.github
+.idea
+.vscode
+.venv
+venv
+__pycache__
+*.pyc
 .env
 .env.*
-
-# Виртуальное окружение Python
-.venv/
-venv/
-
-# Временные файлы Python
-__pycache__/
-*.py[cod]
-
-# Файлы IDE
-.idea/
-
-# Локальная база данных SQLite
-data.db
-db.sqlite
-data.db-shm
-data.db-wal
+!.env.example
+templates/
+.pytest_cache
+*.db
+*.sqlite3
