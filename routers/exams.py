@@ -78,6 +78,12 @@ def get_exams(
         exams = session.query(Exam).filter(Exam.user_id==current_user.id).all()
         return exams
 
+@router.get("/exams/{exam_id}")
+def get_exam(
+        current_user: User = Depends(get_current_user)
+):
+    pass
+
 @router.post("/exams")
 def create_exam(
     data: ExamCreate,
