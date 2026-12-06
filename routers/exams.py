@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import ValidationError
 
+from models import subject
 from models.exam_answer import (
     SocietyAnswer,
     RussianAnswer,
@@ -79,10 +80,66 @@ def get_exams(
         return exams
 
 @router.get("/exams/{exam_id}")
-def get_exam(
-        current_user: User = Depends(get_current_user)
+def get_full_exam(
+        exam_id: int,
+        current_user: User = Depends(get_current_user),
 ):
-    pass
+    with SessionLocal() as session:
+        exam = session.query(Exam).filter(
+            Exam.user_id == current_user.id
+        ).filter(
+            Exam.id == exam_id
+        ).one_or_none()
+
+        if not exam:
+            raise HTTPException(status_code=404)
+
+        subject = session.query(Subject).filter(
+            Subject.id == exam.subject_id
+        ).one_or_none()
+
+        if not subject:
+            raise HTTPException(status_code=404)
+
+
+        answer_model = ANSWER_MODELS.get(subject.name)[0]
+
+        ans = session.query(answer_model).filter(
+            answer_model.exam_id == exam_id
+        ).one_or_none()
+
+        task_columns = [
+            column for column in answer_model.__table__.columns
+            if column.name.startswith("task_number_")
+        ]
+
+        tasks = []
+
+        for i in range(1, len(task_columns) + 1):
+            score = getattr(ans, f"task_number_{i}")
+
+            tasks.append({
+                "number": i,
+                "score": score
+            })
+
+        return tasks
+
+        #
+        # for i in range(ans):
+        #     tasks.append(i)
+        #
+        # return tasks
+
+        # return {
+        #     "tasks": [
+        #         {
+        #             "number": task,
+        #             "score": task[1]
+                # } for task in ans
+            # ]
+        # }
+
 
 @router.post("/exams")
 def create_exam(

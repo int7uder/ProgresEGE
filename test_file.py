@@ -1,29 +1,53 @@
-from database import SessionLocal
-from models.exam import Exam
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import ValidationError
 
-def f():
-    with SessionLocal() as session:
-        exams = session.query(Exam).all()
-        # return {
-        #     "exams": [
-        #         {
-        #             "id": exam.id,
-        #             "user_id": exam.user_id,
-        #
-        #         } for exam in exams
-        #     ]
-        # }
-    return {
-        "exams": [
-            {
-                "id": exam.id,
-                "user_id": exam.user_id,
-                "subject_id": exam.subject_id,
-                "primary_score": exam.primary_score,
-                "test_score": exam.test_score,
-                "created_at": exam.created_at,
-                "runtime": exam.runtime,
-            } for exam in exams
-        ]
-    }
-print(f())
+from models.exam_answer import (
+    SocietyAnswer,
+    RussianAnswer,
+    EnglishAnswer,
+    MathProfileAnswer,
+    MathBasicAnswer,
+    PhysicsAnswer,
+    ChemistryAnswer,
+    BiologyAnswer,
+    HistoryAnswer,
+    GeographyAnswer,
+    InformaticsAnswer,
+    LiteratureAnswer,
+    GermanAnswer,
+    FrenchAnswer,
+    SpanishAnswer,
+    ChineseAnswer,
+)
+
+from schemas.exam import ExamCreate
+
+from schemas.exam_answer import (
+    SocietyAnswerCreate,
+    RussianAnswerCreate,
+    EnglishAnswerCreate,
+    MathProfileAnswerCreate,
+    MathBasicAnswerCreate,
+    PhysicsAnswerCreate,
+    ChemistryAnswerCreate,
+    BiologyAnswerCreate,
+    HistoryAnswerCreate,
+    GeographyAnswerCreate,
+    InformaticsAnswerCreate,
+    LiteratureAnswerCreate,
+    GermanAnswerCreate,
+    FrenchAnswerCreate,
+    SpanishAnswerCreate,
+    ChineseAnswerCreate,
+)
+from database import SessionLocal
+from dependencies import get_current_user
+from models.exam import Exam
+from models.subject import Subject
+from models.user_subjects import UserSubject
+from models.user import User
+from services.scoring import SCORE_TABLES
+from routers.exams import ANSWER_MODELS, get_full_exam
+
+
+ans = get_full_exam(1, "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIiwiZXhwIjoxNzk2NTU1Mzg0fQ.2iiDDNbxYXZR4Hi4vjfy7ZXNwSpiJdz1Ppu9OrnX5VI")
