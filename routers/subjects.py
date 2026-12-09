@@ -52,6 +52,24 @@ def create_subject(
             "subject": subject.subject_id
         }
 
+@router.patch("/subjects/{subject_id}/activate", status_code=204)
+def activate_subject(
+    subject_id: int,
+    current_user: User = Depends(get_current_user),
+):
+    with SessionLocal() as session:
+        selected_subject = session.query(UserSubject).filter_by(
+            user_id=current_user.id,
+            subject_id=subject_id,
+        ).one_or_none()
+
+        if selected_subject is None:
+            raise HTTPException(status_code=404, detail="User subject not found")
+
+        selected_subject.is_active = True
+        session.commit()
+
+
 @router.patch("/subjects/{subject_id}/deactivate")
 def update_subject(
         subject_id: int,

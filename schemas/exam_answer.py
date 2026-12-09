@@ -117,14 +117,13 @@ class MathProfileAnswerCreate(BaseModel):
     task_number_10: int = Field(default=0, ge=0, le=1)
     task_number_11: int = Field(default=0, ge=0, le=1)
     task_number_12: int = Field(default=0, ge=0, le=1)
-    task_number_13: int = Field(default=0, ge=0, le=1)
-    task_number_14: int = Field(default=0, ge=0, le=2)
-    task_number_15: int = Field(default=0, ge=0, le=3)
+    task_number_13: int = Field(default=0, ge=0, le=2)
+    task_number_14: int = Field(default=0, ge=0, le=3)
+    task_number_15: int = Field(default=0, ge=0, le=2)
     task_number_16: int = Field(default=0, ge=0, le=2)
-    task_number_17: int = Field(default=0, ge=0, le=2)
-    task_number_18: int = Field(default=0, ge=0, le=3)
+    task_number_17: int = Field(default=0, ge=0, le=3)
+    task_number_18: int = Field(default=0, ge=0, le=4)
     task_number_19: int = Field(default=0, ge=0, le=4)
-    task_number_20: int = Field(default=0, ge=0, le=4)
 
 
 class MathBasicAnswerCreate(BaseModel):
@@ -265,12 +264,11 @@ class HistoryAnswerCreate(BaseModel):
     task_number_14: int = Field(default=0, ge=0, le=2)
     task_number_15: int = Field(default=0, ge=0, le=2)
     task_number_16: int = Field(default=0, ge=0, le=2)
-    task_number_17: int = Field(default=0, ge=0, le=2)
+    task_number_17: int = Field(default=0, ge=0, le=3)
     task_number_18: int = Field(default=0, ge=0, le=3)
-    task_number_19: int = Field(default=0, ge=0, le=3)
-    task_number_20: int = Field(default=0, ge=0, le=2)
+    task_number_19: int = Field(default=0, ge=0, le=2)
+    task_number_20: int = Field(default=0, ge=0, le=3)
     task_number_21: int = Field(default=0, ge=0, le=3)
-    task_number_22: int = Field(default=0, ge=0, le=2)
 
 
 class GeographyAnswerCreate(BaseModel):

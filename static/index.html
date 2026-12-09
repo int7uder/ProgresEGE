@@ -1,4 +1,23 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#f6f7fb"><title>ProgresEGE — твоя подготовка</title>
-<link rel="stylesheet" href="/static/css/style.css"></head><body><div id="app" class="loading">Загрузка ProgresEGE…</div><div id="toast" aria-live="polite"></div>
-<script src="/static/js/app.js"></script></body></html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7fb">
+  <meta name="description" content="Личный трекер подготовки к ЕГЭ. Записывай результаты пробников и следи за прогрессом по предметам.">
+  <title>ProgresEGE — трекер подготовки к ЕГЭ</title>
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <script type="module" src="/static/js/app.js?v=5"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">К содержанию</a>
+  <div id="app">
+    <main id="main" class="boot" tabindex="-1">
+      <p role="status">Загружаем ProgresEGE…</p>
+      <noscript>Для работы кабинета включи JavaScript.</noscript>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

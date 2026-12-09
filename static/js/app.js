@@ -1,53 +1,1176 @@
-'use strict';
-const $=s=>document.querySelector(s), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const icons={logo:'<path d="M3 19V5m0 14h18M6 14l5-5 4 3 6-7m-5 0h5v5"/>',home:'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',book:'<path d="M12 7c-3-3-7-3-10-2v14c3-1 7-1 10 2 3-3 7-3 10-2V5c-3-1-7-1-10 2v14"/>',history:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',plus:'<path d="M12 5v14M5 12h14"/>',arrow:'<path d="m9 18 6-6-6-6"/>',back:'<path d="m15 18-6-6 6-6"/>',logout:'<path d="M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/>',trend:'<path d="m3 17 6-6 4 4 8-8m-6 0h6v6"/>',star:'<path d="m12 3 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/>',file:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/>',target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',spark:'<path d="M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z"/>',trash:'<path d="M4 7h16M9 7V4h6v3m3 0-1 14H7L6 7m4 4v6m4-6v6"/>',refresh:'<path d="M20 11a8 8 0 1 0-2 6m2-13v7h-7"/>'};
-const icon=n=>`<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[n]||icons.file}</svg>`;
-const brand=()=>`<a class="brand" href="#/overview"><span class="logo">${icon('logo')}</span><span>Progres<em>EGE</em></span></a>`;
-const palette=['#5955e7','#238e81','#d48740','#c3588c','#3979c5','#8b63be'];
-const state={demo:location.protocol==='file:'||new URLSearchParams(location.search).has('demo'),token:sessionStorageSafe('get'),user:null,subjects:[],exams:[],period:'all',task:null,authMode:'login',busy:false};
-function sessionStorageSafe(action,value){try{if(action==='get')return sessionStorage.getItem('progresege_token');if(action==='set')sessionStorage.setItem('progresege_token',value);else sessionStorage.removeItem('progresege_token')}catch{}return null}
-const route=()=>location.hash.replace(/^#\/?/,'').split('/'); const go=p=>{if(location.hash===`#/${p}`)render();else location.hash=`#/${p}`};
-const subject=id=>state.subjects.find(s=>String(s.id)===String(id)); const selected=()=>state.subjects.filter(s=>s.active); const color=s=>palette[(Math.abs(Number(s?.id)||0))%palette.length];
-const short=s=>String(s?.name||'?').split(/[\s(]+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase();
-const number=v=>v==null?'—':Number(v).toLocaleString('ru-RU',{maximumFractionDigits:1});
-const mean=arr=>arr.length?arr.reduce((a,b)=>a+b,0)/arr.length:null;
-const date=(v,year=false)=>{const d=new Date(v);return Number.isNaN(+d)?'—':d.toLocaleDateString('ru-RU',{day:'numeric',month:'short',...(year?{year:'numeric'}:{})})};
-const time=v=>v==null?'—':`${Math.floor(v/60)?Math.floor(v/60)+' ч ':''}${v%60} мин`;
-const sorted=arr=>[...arr].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at)||a.id-b.id);
-function examsFor(id){let list=state.exams.filter(e=>id==null||String(e.subject_id)===String(id));if(state.period!=='all'){const start=Date.now()-Number(state.period)*86400000;list=list.filter(e=>+new Date(e.created_at)>=start)}return sorted(list)}
-const scoreMax=s=>s?.score_max||100;const taskEntries=s=>Object.entries(s?.tasks||{}).sort((a,b)=>taskNo(a[0])-taskNo(b[0]));const taskNo=k=>Number(k.replace('task_number_',''));
-const taskStatus=(value,max)=>value==null?'':value===max?'good':value===0?'bad':'mid';
-function notify(msg,error=false){const el=$('#toast');el.className='toast'+(error?' err':'');el.textContent=msg;clearTimeout(notify.t);notify.t=setTimeout(()=>{el.className='';el.textContent=''},4000)}
-async function api(path,method='GET',body){const headers={Accept:'application/json'};if(state.token)headers.Authorization='Bearer '+state.token;if(body!==undefined)headers['Content-Type']='application/json';const r=await fetch(path,{method,headers,body:body===undefined?undefined:JSON.stringify(body)});let data;try{data=await r.json()}catch{data=null}if(!r.ok){const detail=data?.detail;const msg=Array.isArray(detail)?detail.map(x=>`${(x.loc||[]).join('.')}: ${x.msg}`).join('\n'):typeof detail==='string'?detail:`Ошибка сервера (${r.status})`;if(r.status===401&&!['/login','/register'].includes(path)){logout();throw Error('Сессия истекла. Войди снова.')}throw Error(msg)}return data}
-async function refresh(){if(state.demo)return;const data=await api('/analytics');state.subjects=data.subjects;state.exams=data.exams;}
-function demoData(){const defs=[['Математика (профиль)',Array.from({length:19},(_,i)=>i<12?1:[2,2,2,2,3,4,4][i-12])],['Русский язык',Array.from({length:27},(_,i)=>i===26?22:[7,21].includes(i)?2:1)],['Информатика',Array.from({length:27},(_,i)=>i>24?2:1)],['Физика',Array.from({length:26},(_,i)=>i<19?1:3)],['Математика (база)',Array(21).fill(1)],['Английский язык',Array(42).fill(1)]];state.user={name:'Алекс'};state.subjects=defs.map(([name,max],i)=>({id:i+1,name,active:i<3,tasks:Object.fromEntries(max.map((v,j)=>[`task_number_${j+1}`,v])),primary_max:max.reduce((a,b)=>a+b,0),score_max:i===4?5:100}));state.exams=[];let id=1;for(const s of state.subjects.slice(0,3)){for(let i=0;i<8;i++){const answers={};for(const [k,max] of taskEntries(s)){const j=taskNo(k);const x=(j*17+i*11+s.id*7)%29/29;answers[k]=x<.34-i*.028?0:x<.52-i*.018&&max>1?Math.max(1,max-1):max;}const primary=Object.values(answers).reduce((a,b)=>a+b,0);state.exams.push({id:id++,subject_id:s.id,primary_score:primary,test_score:Math.round(primary/s.primary_max*100),runtime:115+(i*19+s.id*13)%70,created_at:new Date(Date.now()-(48-i*6+s.id)*86400000).toISOString(),answers})}}}
-function navLink(path,label,ic,active){return `<a class="${active?'active':''}" href="#/${path}">${icon(ic)}${esc(label)}</a>`}
-function shell(content,title){const [page,id]=route(),name=state.user?.name||'Ученик';return `<div class="layout"><aside>${brand()}<div><div class="nav-label">РАБОЧЕЕ ПРОСТРАНСТВО</div><nav class="nav">${navLink('overview','Обзор','home',!page||page==='overview')}${navLink('subjects','Предметы','book',page==='subjects')}${navLink('history','Пробники','history',page==='history'||page==='exam')}</nav></div><div class="subject-nav"><div class="nav-label">МОИ ПРЕДМЕТЫ</div><nav class="nav">${selected().map(s=>`<a href="#/subject/${s.id}" class="${page==='subject'&&String(s.id)===id?'active':''}"><span class="subject-dot" style="--subject:${color(s)}"></span>${esc(s.name)}</a>`).join('')}<button class="plus" data-go="subjects">${icon('plus')} Добавить предмет</button></nav></div><div class="side-bottom"><div class="side-note">${icon('target')}<h3>Двигайся к цели</h3><p>Каждый пробник — ещё один шаг к уверенному результату на ЕГЭ.</p></div></div></aside><main class="main"><header class="topbar"><div class="crumb">Личный кабинет &nbsp; / &nbsp; <strong>${esc(title)}</strong></div><div class="mobile-brand">${brand()}</div><div class="profile">${state.demo?'<span class="demo-label">Демо</span>':''}<div class="avatar">${esc(name.slice(0,2).toUpperCase())}</div><div><div class="profile-name">${esc(name)}</div><small>Ученик</small></div><button class="iconbtn" data-action="logout" title="Выйти" aria-label="Выйти">${icon('logout')}</button></div></header><div class="content">${state.demo?'<div class="notice">Демонстрационные данные · изменения сохраняются только до перезагрузки страницы.</div>':''}${content}</div></main></div>`}
-const btn=(label,path,ic='plus',cls='primary')=>`<a class="btn ${cls}" href="#/${path}">${icon(ic)}${esc(label)}</a>`;
-const head=(tag,title,desc,action='')=>`<div class="head"><div><div class="eyebrow">${esc(tag)}</div><h1>${esc(title)}</h1><p>${esc(desc)}</p></div>${action}</div>`;
-const panel=(title,desc,content,action='')=>`<section class="panel"><div class="panel-head"><div><h2>${esc(title)}</h2>${desc?`<p>${esc(desc)}</p>`:''}</div>${action}</div>${content}</section>`;
-const empty=(title,desc='',action='')=>`<div class="empty">${icon('file')}<strong>${esc(title)}</strong>${esc(desc)}${action?`<div>${action}</div>`:''}</div>`;
-const periodSelect=()=>`<select class="select" id="period" aria-label="Период">${[['all','Всё время'],['30','30 дней'],['90','90 дней']].map(([v,l])=>`<option value="${v}" ${state.period===v?'selected':''}>${l}</option>`).join('')}</select>`;
-function stat(title,value,note,ic,variant='',unit=''){return `<div class="stat"><div class="stat-top"><span>${esc(title)}</span><span class="stat-icon ${variant}">${icon(ic)}</span></div><div class="stat-value">${esc(value)}${unit?` <small>${esc(unit)}</small>`:''}</div><div class="stat-note">${note}</div></div>`}
-function metrics(list,s){const scores=list.map(e=>e.test_score).filter(Number.isFinite);const avg=mean(scores),last=scores.at(-1),delta=scores.length>1?last-scores[0]:null;return `<div class="stats">${stat(s?.score_max===5?'Средняя оценка':'Средний балл',number(avg),'За выбранный период','trend','',s?`/ ${scoreMax(s)}`:'')}${stat('Лучший результат',scores.length?number(Math.max(...scores)):'—','Личный рекорд','star','orange',s?`/ ${scoreMax(s)}`:'')}${stat('Пробников',list.length,'Решено за период','file','blue')}${stat('Динамика',delta==null?'—':`${delta>0?'+':''}${delta}`,delta==null?'Нужно минимум 2 пробника':`<span class="${delta>=0?'positive':'negative'}">Первый → последний</span>`,'target','green')}</div>`}
-function chart(list,max=100,field='test_score'){const rows=list.filter(e=>Number.isFinite(e[field]));if(!rows.length)return empty('Пока нет данных','Добавь пробник, чтобы увидеть динамику.');const gradientId="fill-"+field;const W=650,H=250,L=38,R=20,T=18,B=36,plotW=W-L-R,plotH=H-T-B;const points=rows.map((e,i)=>({x:L+(rows.length===1?plotW/2:i/(rows.length-1)*plotW),y:T+plotH*(1-Math.max(0,Math.min(max,e[field]))/max),e}));const line=points.map(p=>`${p.x},${p.y}`).join(' ');const area=`${points[0].x},${H-B} ${line} ${points.at(-1).x},${H-B}`;const ticks=Array.from({length:Math.min(5,max)+1},(_,i)=>max*i/Math.min(5,max));const step=Math.max(1,Math.ceil(rows.length/6));return `<div class="chart-wrap"><svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="График динамики"><defs><linearGradient id="${gradientId}" x1="0%" x2="0%" y1="0%" y2="100%"><stop offset="0%" stop-color="#5955e7" stop-opacity=".19"/><stop offset="100%" stop-color="#5955e7" stop-opacity=".02"/></linearGradient></defs>${ticks.map(v=>{const y=T+plotH*(1-v/max);return `<line class="gridline" x1="${L}" x2="${W-R}" y1="${y}" y2="${y}"/><text x="${L-8}" y="${y+4}" text-anchor="end">${number(v)}</text>`}).join('')}<polygon points="${area}" fill="url(#${gradientId})"/><polyline points="${line}" fill="none" stroke="#5955e7" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>${points.map((p,i)=>`<circle cx="${p.x}" cy="${p.y}" r="4.2" fill="#5955e7" stroke="white" stroke-width="2"><title>${esc(date(p.e.created_at,true))}: ${p.e[field]}</title></circle>${i%step===0||i===rows.length-1?`<text x="${p.x}" y="${H-10}" text-anchor="middle">${esc(date(p.e.created_at))}</text>`:''}`).join('')}</svg><div class="chart-legend"><i class="legend-dot"></i>${field==='test_score'?'Итоговый результат':'Баллы задания'}</div></div>`}
-function examTable(list,showSubject=true){if(!list.length)return empty('Пробников пока нет','Добавь результат после решения.',btn('Добавить пробник','add'));return `<div class="table-scroll"><table><thead><tr>${showSubject?'<th>Предмет</th>':''}<th>Дата</th><th>Первичные</th><th>Итог</th><th>Время</th><th></th></tr></thead><tbody>${[...list].reverse().map(e=>`<tr>${showSubject?`<td><strong>${esc(subject(e.subject_id)?.name||'Предмет')}</strong></td>`:''}<td>${esc(date(e.created_at,true))}</td><td>${number(e.primary_score)}</td><td><span class="score-pill">${number(e.test_score)}</span></td><td>${esc(time(e.runtime))}</td><td><a class="link" href="#/exam/${e.id}">Подробнее ${icon('arrow')}</a></td></tr>`).join('')}</tbody></table></div>`}
-function taskStats(s,list){return taskEntries(s).map(([key,max])=>{const vals=list.filter(e=>e.answers&&Number.isFinite(e.answers[key])).map(e=>e.answers[key]);return {key,max,vals,n:vals.length,pct:vals.length?Math.round(vals.reduce((a,b)=>a+b,0)/(vals.length*max)*100):null,full:vals.filter(v=>v===max).length,zero:vals.filter(v=>v===0).length}})}
-function taskLegend(aggregate=false){return `<div class="task-legend"><span><i style="background:#b9e8d0"></i>${aggregate?'80–100%':'Полный балл'}</span><span><i style="background:#ffe0a2"></i>${aggregate?'50–79%':'Частично'}</span><span><i style="background:#f6b9c1"></i>${aggregate?'0–49%':'0 баллов'}</span><span><i style="background:#e3e6ee"></i>Нет данных</span></div>`}
-function overview(){const subs=selected(),all=sorted(state.exams),active=subs[0]||subject(all[0]?.subject_id),list=active?all.filter(e=>e.subject_id===active.id):[];const count=all.length,total=all.reduce((a,e)=>a+(Number(e.runtime)||0),0),withAnswers=all.filter(e=>e.answers).length;return shell(head('ЛИЧНЫЙ КАБИНЕТ',`Привет, ${state.user?.name||'ученик'}!`,'Следи за подготовкой к ЕГЭ и находи точки роста.',btn('Добавить пробник','add'))+`<div class="stats">${stat('Всего пробников',count,'За всё время','file')}${stat('Мои предметы',subs.length,'В подготовке','book','blue')}${stat('Время подготовки',time(total),'Суммарное время','history','orange')}${stat('С разбором заданий',withAnswers,'Пробники с детализацией','target','green')}</div><div class="split">${panel('Динамика результатов',active?active.name:'Выбери предмет',chart(list,scoreMax(active)),active?`<a class="link" href="#/subject/${active.id}">Аналитика →</a>`:'')}${panel('Мои предметы','Выбери дисциплину',subs.length?`<div class="subject-list">${subs.map(s=>{const es=all.filter(e=>e.subject_id===s.id);return `<a class="subject-row" href="#/subject/${s.id}"><span class="subject-symbol" style="--subject:${color(s)}">${esc(short(s))}</span><span class="subject-info"><strong>${esc(s.name)}</strong><small>Пробников: ${es.length}</small></span><span class="subject-score">${number(mean(es.map(e=>e.test_score)))} <small>/${scoreMax(s)}</small></span>${icon('arrow')}</a>`}).join('')}</div>`:empty('Предметы не выбраны','Добавь дисциплину для начала.',btn('Выбрать предмет','subjects')),`<a class="link" href="#/subjects">Все →</a>`)}</div>${panel('Последние пробники','Недавние результаты по всем предметам',examTable(all.slice(-5)),`<a class="link" href="#/history">Вся история →</a>`)}`, 'Обзор')}
-function subjectPage(s){if(!s)return shell(empty('Предмет не найден','',btn('К предметам','subjects','back')),'Предметы');const list=examsFor(s.id),stats=taskStats(s,list),weak=stats.filter(t=>t.pct!==null).sort((a,b)=>a.pct-b.pct||taskNo(a.key)-taskNo(b.key)).slice(0,5),selectedTask=stats.find(t=>t.key===state.task);const tabs=state.subjects.filter(x=>x.active||x.id===s.id).map(x=>`<a href="#/subject/${x.id}" class="chip ${x.id===s.id?'active':''}">${esc(x.name)}</a>`).join('');return shell(head('АНАЛИТИКА ПРЕДМЕТА',s.name,'Твой прогресс, результаты и задания, которые стоит повторить.',s.active?btn('Добавить пробник',`add/${s.id}`):`<button class="btn primary" data-activate="${s.id}">${icon('plus')} Добавить предмет</button>`)+`<div class="subject-switch">${tabs}<span style="margin-left:auto">${periodSelect()}</span></div>${metrics(list,s)}<div class="split">${panel('Динамика баллов','Результаты в хронологическом порядке',chart(list,scoreMax(s)))}${panel('Точки роста','Задания с наименьшей долей набранных баллов',weak.length?`<div class="bars">${weak.map(t=>`<div class="bar-row"><span>№ ${taskNo(t.key)}</span><div class="bar-track"><div class="bar-fill" style="width:${t.pct}%;background:${t.pct<50?'#d45b62':t.pct<80?'#d3a04d':'#39a27b'}"></div></div><strong>${t.pct}%</strong></div>`).join('')}</div><p class="muted" style="font-size:12px;margin-top:17px">Начни с заданий, где теряешь больше всего баллов относительно максимума.</p>`:empty('Нет статистики заданий','Она появится после добавления пробника.'))}</div>${panel('Статистика по заданиям','Доля набранных первичных баллов от максимально возможных. Нажми на номер для подробностей.',stats.length?`<div class="task-grid">${stats.map(t=>`<button class="task ${t.pct==null?'':t.pct>=80?'good':t.pct>=50?'mid':'bad'} ${state.task===t.key?'selected':''}" data-task="${t.key}" title="Задание ${taskNo(t.key)}"><b>${taskNo(t.key)}</b><span>${t.pct==null?'—':t.pct+'%'}</span></button>`).join('')}</div>${taskLegend(true)}${selectedTask?taskDetail(selectedTask,list):''}`:empty('Нет схемы заданий'))}${panel('История пробников','Открой любой пробник для просмотра баллов по заданиям',examTable(list,false))}`,s.name)}
-function taskDetail(t,list){const rows=list.filter(e=>e.answers&&Number.isFinite(e.answers[t.key])).map(e=>({...e,taskScore:e.answers[t.key]}));return `<div class="task-details"><strong>Задание № ${taskNo(t.key)}</strong><p>Пробников с данными: ${t.n} · Максимум: ${t.max} · Полный балл: ${t.full} · Ноль баллов: ${t.zero} · Частично: ${t.n-t.full-t.zero}</p>${rows.length?chart(rows,t.max,'taskScore'):''}</div>`}
-function examPage(e){if(!e)return shell(empty('Пробник не найден','',btn('К истории','history','back')),'Пробники');const s=subject(e.subject_id),entries=taskEntries(s),valid=entries.filter(([k])=>e.answers&&Number.isFinite(e.answers[k])),full=valid.filter(([k,m])=>e.answers[k]===m).length,zero=valid.filter(([k])=>e.answers[k]===0).length;return shell(`<div style="margin-bottom:15px"><a class="link" href="#/subject/${e.subject_id}">← ${esc(s?.name||'К предмету')}</a></div>`+head('РАЗБОР ПРОБНИКА',`Пробник от ${date(e.created_at,true)}`,s?.name||'Предмет',`<button class="btn danger" data-delete="${e.id}">${icon('trash')} Удалить</button>`)+`<div class="stats">${stat(s?.score_max===5?'Оценка':'Тестовый балл',number(e.test_score),'Итоговый результат','star','',`/ ${scoreMax(s)}`)}${stat('Первичный балл',number(e.primary_score),'Сумма по заданиям','target','green',s?.primary_max?`/ ${s.primary_max}`:'')}${stat('Полностью выполнено',valid.length?`${full}/${valid.length}`:'—','Заданий на полный балл','file','blue')}${stat('Время решения',time(e.runtime),'Записанное время','history','orange')}</div>${panel('Результаты по заданиям','В каждой ячейке — полученные / максимальные баллы',valid.length?`<div class="task-grid">${entries.map(([k,m])=>{const v=e.answers[k];return `<button class="task ${taskStatus(v,m)} ${state.task===k?'selected':''}" data-task="${k}"><b>${taskNo(k)}</b><span>${v??'—'}/${m}</span></button>`}).join('')}</div>${taskLegend()}${state.task&&Object.hasOwn(s.tasks,state.task)?`<div class="task-details"><strong>Задание № ${taskNo(state.task)}</strong><p>Набрано ${e.answers[state.task]??'—'} из ${s.tasks[state.task]} баллов.</p></div>`:''}`:empty('Нет сохранённых ответов','Общий результат доступен, но баллы заданий отсутствуют.'))}${panel('Итоги выполнения','Распределение заданий по результату',valid.length?`<div class="bars">${[['Полностью',full,'#39a27b'],['Частично',valid.length-full-zero,'#d3a04d'],['Ноль баллов',zero,'#d45b62']].map(([label,n,c])=>`<div style="display:grid;grid-template-columns:100px 1fr 30px;align-items:center;gap:10px;font-size:12px"><span>${label}</span><div class="bar-track"><div class="bar-fill" style="width:${n/valid.length*100}%;background:${c}"></div></div><strong>${n}</strong></div>`).join('')}</div>`:empty('Нет данных'))}`, 'Пробник')}
-function subjectsPage(){const cards=state.subjects.map(s=>{const es=state.exams.filter(e=>e.subject_id===s.id),avg=mean(es.map(e=>e.test_score));return `<article class="subject-card"><a href="#/subject/${s.id}"><span class="subject-symbol" style="--subject:${color(s)}">${esc(short(s))}</span><h2>${esc(s.name)}</h2><div class="subject-score">${number(avg)} <small>/${scoreMax(s)}</small></div><small>${s.active?'Средний результат':'Предмет не выбран'}</small><div class="bar-track"><div class="bar-fill" style="width:${avg==null?0:Math.min(100,avg/scoreMax(s)*100)}%;background:${color(s)}"></div></div></a><div class="card-foot"><span>Пробников: ${es.length}</span>${s.active?`<a class="link" href="#/subject/${s.id}">Статистика →</a>`:`<button class="btn" data-activate="${s.id}">${icon('plus')} Выбрать</button>`}</div></article>`}).join('');return shell(head('МОИ ДИСЦИПЛИНЫ','Предметы','Выбирай предметы ЕГЭ и отслеживай статистику по каждому.')+`<div class="subject-cards">${cards||empty('Предметы недоступны')}</div>`,'Предметы')}
-function historyPage(){const id=state.historySubject||'',list=examsFor(id||null);return shell(head('АРХИВ РЕЗУЛЬТАТОВ','Пробники','Все результаты в одном месте.',btn('Добавить пробник','add'))+panel('История','Фильтруй результаты по предмету и периоду.',examTable(list),`<div class="detail-actions"><select class="select" id="historySubject" aria-label="Предмет"><option value="">Все предметы</option>${state.subjects.map(s=>`<option value="${s.id}" ${String(s.id)===id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>${periodSelect()}</div>`),'Пробники')}
-function addPage(id){const subs=selected(),s=subs.find(x=>String(x.id)===String(id))||subs[0];if(!s)return shell(head('НОВЫЙ РЕЗУЛЬТАТ','Добавить пробник','Сначала выбери предмет.')+panel('Выбери предмет','',empty('Нет выбранных предметов','',btn('К предметам','subjects'))),'Новый пробник');const entries=taskEntries(s);return shell(head('НОВЫЙ РЕЗУЛЬТАТ','Добавить пробник','Введи первичные баллы по каждому заданию. Итог рассчитает сервер.')+`<form id="examForm"><section class="panel"><div class="form-grid"><label class="field">Предмет<select id="addSubject">${subs.map(x=>`<option value="${x.id}" ${x.id===s.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label><label class="field">Время решения (минуты)<input name="runtime" type="number" min="0" max="100000" step="1" value="0" required></label></div></section><section class="panel"><div class="panel-head"><div><h2>Баллы по заданиям</h2><p>Укажи результат от нуля до максимума задания.</p></div><button type="button" class="btn" data-action="fill">Заполнить максимум</button></div><div class="task-form">${entries.map(([key,max])=>`<label>№ ${taskNo(key)} · из ${max}<input type="number" name="${key}" min="0" max="${max}" step="1" value="0" required aria-label="Задание ${taskNo(key)}"></label>`).join('')}</div><div class="form-footer"><div><strong>Первичные баллы: <span id="sum">0</span> / ${s.primary_max}</strong></div><div class="detail-actions">${btn('Отмена',`subject/${s.id}`,'back','')}<button class="btn primary" type="submit" ${entries.length?'':'disabled'}>${icon('plus')} Сохранить пробник</button></div></div><p id="formError" class="error" role="alert"></p></section></form>`,'Новый пробник')}
-function authPage(){const reg=state.authMode==='register';return `<div class="login-layout"><div class="login-visual">${brand()}<h1>Твой прогресс —<br>в твоих руках.</h1><p>Отслеживай баллы, разбирай ошибки и готовься к ЕГЭ осознанно.</p><div style="margin-top:38px;display:flex;gap:12px;flex-wrap:wrap"><span style="border:1px solid #7773bf;border-radius:10px;padding:12px 18px">${icon('trend')} Динамика баллов</span><span style="border:1px solid #7773bf;border-radius:10px;padding:12px 18px">${icon('target')} Анализ заданий</span></div></div><div class="login-form"><div class="auth-box"><div style="margin-bottom:26px">${brand()}</div><h1>${reg?'Создать аккаунт':'С возвращением!'}</h1><p>${reg?'Начни отслеживать свою подготовку.':'Войди, чтобы продолжить подготовку.'}</p><form id="authForm"><label class="field">Имя пользователя<input name="name" autocomplete="username" required placeholder="Твоё имя"></label><label class="field">Пароль<input name="password" type="password" autocomplete="${reg?'new-password':'current-password'}" required placeholder="Введи пароль"></label><button type="submit" class="btn primary">${reg?'Зарегистрироваться':'Войти'}</button><p class="error" id="formError" role="alert"></p></form><div class="auth-switch">${reg?'Уже есть аккаунт?':'Нет аккаунта?'} <button class="link" style="background:none;padding:0" data-action="authmode">${reg?'Войти':'Регистрация'}</button></div><button class="btn" data-action="demo">Посмотреть демо</button></div></div></div>`}
-function render(){const app=$('#app');app.className='';if(!state.user){app.innerHTML=authPage();return}const [page,id]=route();let html;switch(page){case 'subject':html=subjectPage(subject(id));break;case 'subjects':html=subjectsPage();break;case 'history':html=historyPage();break;case 'exam':html=examPage(state.exams.find(e=>String(e.id)===id));break;case 'add':html=addPage(id);break;default:html=overview()}app.innerHTML=html;}
-function logout(){state.token=null;sessionStorageSafe('remove');state.user=null;state.subjects=[];state.exams=[];state.demo=false;state.authMode='login';go('overview');render()}
-async function start(){if(state.demo){demoData();render();return}if(state.token){try{state.user=await api('/profile');await refresh();render();return}catch(e){if(state.token){$('#app').className='';$('#app').innerHTML=`<div class="login-form" style="min-height:100vh"><div class="auth-box"><h1>Не удалось загрузить данные</h1><p>${esc(e.message)}</p><p>Проверь, что роутер /analytics подключён к FastAPI.</p><button class="btn primary" data-action="retry">Повторить</button><button class="btn" data-action="logout">Выйти</button></div></div>`;return}}}render()}
-window.addEventListener('hashchange',()=>{state.task=null;render();window.scrollTo(0,0)});
-document.addEventListener('change',e=>{if(e.target.id==='period'){state.period=e.target.value;render()}if(e.target.id==='historySubject'){state.historySubject=e.target.value;render()}if(e.target.id==='addSubject')go('add/'+e.target.value)});
-document.addEventListener('input',e=>{if(e.target.name?.startsWith('task_number_'))updateSum()});function updateSum(){const fields=[...document.querySelectorAll('#examForm input[name^="task_number_"]')];if($('#sum'))$('#sum').textContent=fields.reduce((a,x)=>a+(Number(x.value)||0),0)}
-document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(d.go){go(d.go);return}if(d.task){state.task=state.task===d.task?null:d.task;render();return}if(d.action==='authmode'){state.authMode=state.authMode==='login'?'register':'login';render();return}if(d.action==='logout'){if(state.demo&&location.protocol==='file:'){demoData();go('overview');render()}else{if(new URLSearchParams(location.search).has('demo'))history.replaceState(null,'',location.pathname);logout()}return}if(d.action==='demo'){state.demo=true;demoData();go('overview');render();return}if(d.action==='retry'){start();return}if(d.action==='fill'){document.querySelectorAll('#examForm input[name^="task_number_"]').forEach(x=>x.value=x.max);updateSum();return}if(d.activate){b.disabled=true;try{if(state.demo)subject(d.activate).active=true;else{await api('/analytics/subjects/'+d.activate,'PUT');await refresh()}go('subject/'+d.activate);notify('Предмет добавлен')}catch(err){notify(err.message,true);b.disabled=false}return}if(d.delete){if(!confirm('Удалить этот пробник? Восстановить его не получится.'))return;b.disabled=true;try{const exam=state.exams.find(x=>String(x.id)===d.delete);if(state.demo)state.exams=state.exams.filter(x=>x!==exam);else{await api('/analytics/exams/'+d.delete,'DELETE');await refresh()}go('subject/'+exam.subject_id);notify('Пробник удалён')}catch(err){notify(err.message,true);b.disabled=false}}});
-document.addEventListener('submit',async e=>{const form=e.target;if(!['authForm','examForm'].includes(form.id))return;e.preventDefault();if(state.busy)return;state.busy=true;const b=form.querySelector('button[type="submit"]');b.disabled=true;const fields=new FormData(form);const error=$('#formError');error.textContent='';try{if(form.id==='authForm'){const body={name:fields.get('name'),password:fields.get('password')};if(state.authMode==='register')await api('/register','POST',body);const data=await api('/login','POST',body);state.token=data.access_token;sessionStorageSafe('set',state.token);await start();go('overview')}else{const s=subject($('#addSubject').value),answers=Object.fromEntries(taskEntries(s).map(([k])=>[k,Number(fields.get(k))])),runtime=Number(fields.get('runtime'));let id;if(state.demo){const primary=Object.values(answers).reduce((a,b)=>a+b,0);id=Math.max(0,...state.exams.map(x=>x.id))+1;state.exams.push({id,subject_id:s.id,primary_score:primary,test_score:s.score_max===5?Math.min(5,2+Math.floor(primary/s.primary_max*4)):Math.round(primary/s.primary_max*100),runtime,created_at:new Date().toISOString(),answers})}else{const result=await api('/analytics/exams','POST',{subject_id:s.id,runtime,answers});id=result.exam_id;await refresh()}go('exam/'+id);notify('Пробник сохранён')}}catch(err){if(error.isConnected)error.textContent=err.message;else notify(err.message,true)}finally{state.busy=false;b.disabled=false}});
-start();
+import { examRules as bundledExamRules } from './catalog.js?v=5';
+
+const app = document.querySelector('#app');
+const toast = document.querySelector('#toast');
+const DAY = 86_400_000;
+const TOKEN_KEY = 'progresege_token';
+const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
+const shortDate = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' });
+const longDate = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+const periodLabels = { 30: '30 дней', 90: '90 дней', all: 'Всё время' };
+
+const icons = {
+  logo: '<path d="M4 17l5-5 4 2 7-9m-6 0h6v6"/>',
+  home: '<rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.5"/>',
+  book: '<path d="M12 6.5v14m0-14c-2.7-2.2-6-2.7-9-1.6v13.8c3-1.1 6.3-.6 9 1.8 2.7-2.4 6-2.9 9-1.8V4.9c-3-1.1-6.3-.6-9 1.6Z"/>',
+  history: '<path d="M3 11a9 9 0 1 1 2.7 7.4M3 4v7h7m2-4v5l3 2"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  right: '<path d="m9 18 6-6-6-6"/>',
+  arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
+  back: '<path d="M20 12H5m6-6-6 6 6 6"/>',
+  logout: '<path d="M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/>',
+  trend: '<path d="m3 17 6-6 4 4 8-8m-6 0h6v6"/>',
+  trophy: '<path d="M8 21h8m-4-5v5M7 4h10v6a5 5 0 0 1-10 0V4ZM7 6H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4"/>',
+  file: '<rect x="5" y="3" width="14" height="18" rx="3"/><path d="M9 8h6m-6 4h6m-6 4h4"/>',
+  chart: '<path d="M3 4v16h18M8 15v-4m5 4V8m5 7V5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3m3 0-1 14H7L6 7m4 4v6m4-6v6"/>',
+  check: '<path d="m5 12 4 4L19 6"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>',
+  eye: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>',
+  eyeOff: '<path d="m3 3 18 18M10.6 6.1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.7 3.7M6.5 7.5A17 17 0 0 0 2 12s3.5 6 10 6c1 0 2-.15 2.9-.45"/>',
+  search: '<circle cx="10.8" cy="10.8" r="5.8"/><path d="m15 15 5 5"/>',
+  code: '<path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-16-2 20"/>',
+  math: '<path d="M18 5H6l6 7-6 7h12"/>',
+  language: '<path d="m3 17 5-11 5 11M5 13h6m3 0h7m-1 0c0 3-2 5-5 6m4-2 2 2"/>',
+  atom: '<ellipse cx="12" cy="12" rx="10" ry="4"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(120 12 12)"/>',
+  leaf: '<path d="M20 4c-9 0-15 4-15 10a5 5 0 0 0 5 5c6 0 10-6 10-15ZM4 20l9-9"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
+  people: '<circle cx="9" cy="8" r="3"/><path d="M3 19v-2a6 6 0 0 1 12 0v2m1-14a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',
+};
+
+const subjectMarks = {
+  'Русский язык': ['lavender', 'book'],
+  'Информатика': ['mint', 'code'],
+  'Физика': ['blue', 'atom'],
+  'Математика (профиль)': ['lavender', 'math'],
+  'Математика (база)': ['blue', 'math'],
+  'Обществознание': ['rose', 'people'],
+  'История': ['amber', 'history'],
+  'Литература': ['rose', 'book'],
+  'Химия': ['lavender', 'atom'],
+  'Биология': ['mint', 'leaf'],
+  'География': ['blue', 'globe'],
+};
+const lineColors = ['#6047d9', '#1d997e', '#e08045', '#3975c9', '#b64a84', '#846139'];
+
+const state = {
+  token: storage(TOKEN_KEY),
+  data: null,
+  phase: 'loading',
+  loadError: '',
+  authMode: 'login',
+  notice: '',
+  demo: new URLSearchParams(location.search).has('demo'),
+  details: new Map(),
+  drafts: new Map(),
+  periods: { overview: '30', history: 'all', subject: 'all' },
+  chartSubject: '',
+  historySubject: '',
+  subjectSearch: '',
+  addSubject: null,
+  savingAccount: null,
+};
+
+function storage(key, value) {
+  try {
+    if (value === undefined) return sessionStorage.getItem(key);
+    if (value === null) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, value);
+  } catch {
+    // The app also works when the browser blocks storage.
+  }
+  return null;
+}
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, character => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[character]);
+}
+
+function icon(name, classes = '') {
+  return `<svg class="icon ${classes}" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
+}
+
+function button(label, href, mark, variant = 'button--primary') {
+  return `<a class="button ${variant}" href="#/${href}">${mark ? icon(mark) : ''}${label}</a>`;
+}
+
+function brand() {
+  return `<a class="brand" href="#/overview" aria-label="ProgresEGE — обзор">
+    <img src="/static/img/favicon.svg" width="36" height="36" alt="">
+    <span>Progres<span class="brand-accent">EGE</span></span>
+  </a>`;
+}
+
+function subjectIcon(subject) {
+  const [tone, mark] = subjectMarks[subject?.name] ?? ['amber', 'language'];
+  return `<span class="subject-icon tone-${tone}">${icon(mark)}</span>`;
+}
+
+function fmt(value) {
+  return value == null ? '—' : numberFormat.format(value);
+}
+
+function formatDate(value, formatter = shortDate) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  const formatted = formatter.format(date);
+  return formatter === shortDate ? formatted.replace(/\.$/, '') : formatted;
+}
+
+function formatRuntime(minutes) {
+  if (!minutes) return '—';
+  const hours = Math.floor(minutes / 60);
+  return hours > 0 ? `${hours} ч ${minutes % 60} мин` : `${minutes} мин`;
+}
+
+function plural(value, forms) {
+  const last = value % 10;
+  const lastTwo = value % 100;
+  if (lastTwo >= 11 && lastTwo <= 14) return forms[2];
+  return last === 1 ? forms[0] : last >= 2 && last <= 4 ? forms[1] : forms[2];
+}
+
+function countExams(value) {
+  return `${value} ${plural(value, ['пробник', 'пробника', 'пробников'])}`;
+}
+
+function route() {
+  return location.hash.replace(/^#\/?/, '').split('/');
+}
+
+function navigate(path) {
+  if (location.hash === `#/${path}`) render();
+  else location.hash = `#/${path}`;
+}
+
+function getSubject(id) {
+  return state.data.subjects.find(subject => String(subject.id) === String(id));
+}
+
+function activeSubjects() {
+  return state.data.subjects.filter(subject => subject.active);
+}
+
+function getExam(id) {
+  return state.data.exams.find(exam => String(exam.id) === String(id));
+}
+
+function examsFor(subjectId, period = 'all') {
+  const cutoff = period === 'all' ? -Infinity : Date.now() - Number(period) * DAY;
+  return state.data.exams.filter(exam =>
+    (!subjectId || String(exam.subject_id) === String(subjectId)) &&
+    +new Date(exam.created_at) >= cutoff
+  );
+}
+
+function sortExams(exams) {
+  return exams.sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at) || b.id - a.id);
+}
+
+function rulesFor(subject) {
+  const rules = state.demo ? bundledExamRules : state.data?.examRules;
+  return rules && Object.hasOwn(rules, subject?.name) ? rules[subject.name] : null;
+}
+
+function scoreMax(subject) {
+  const scale = Object.values(rulesFor(subject)?.scale ?? {});
+  return scale.length ? Math.max(...scale) : null;
+}
+
+function showToast(message, error = false) {
+  toast.classList.toggle('toast--error', error);
+  toast.hidden = false;
+  toast.textContent = message;
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(() => {
+    toast.hidden = true;
+    toast.textContent = '';
+  }, 4500);
+}
+
+class RequestError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function api(path, { method = 'GET', body, cache } = {}) {
+  const token = state.token;
+  const headers = { Accept: 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+
+  let response;
+  try {
+    response = await fetch(path, { method, headers, body: JSON.stringify(body), cache });
+  } catch {
+    throw new RequestError(0, 'Нет связи с сервером. Проверь подключение и попробуй снова.');
+  }
+  if (response.ok) return response.status === 204 ? null : response.json();
+
+  if (response.status === 401 && token === state.token && token && path !== '/login') {
+    resetSession('Сеанс закончился. Войди снова, чтобы продолжить.');
+  }
+  const messages = {
+    401: path === '/login' ? 'Проверь имя пользователя и пароль.' : 'Войди снова, чтобы продолжить.',
+    403: 'Сервер отклонил запрос. Проверь, выбран ли предмет.',
+    404: 'Запись не найдена.',
+    422: 'Проверь введённые данные.',
+  };
+  throw new RequestError(
+    response.status,
+    messages[response.status] || 'Сервер не смог обработать запрос. Попробуй позже.',
+  );
+}
+
+function resetSession(notice = '') {
+  state.token = null;
+  storage(TOKEN_KEY, null);
+  state.demo = false;
+  state.data = null;
+  state.details.clear();
+  state.authMode = 'login';
+  state.phase = 'ready';
+  state.notice = notice;
+  state.chartSubject = '';
+  state.historySubject = '';
+  state.subjectSearch = '';
+  state.addSubject = null;
+  state.savingAccount = null;
+  render();
+}
+
+async function loadExamRules() {
+  try {
+    return await api('/exam-rules', { cache: 'no-store' });
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    return null;
+  }
+}
+
+async function loadAccount() {
+  const token = state.token;
+  state.phase = 'loading';
+  render();
+  try {
+    const [user, catalog, selected, exams, examRules] = await Promise.all([
+      api('/profile'), api('/subjects/available'), api('/subjects'), api('/exams'), loadExamRules(),
+    ]);
+    if (state.token !== token || state.demo) return;
+    const activeIds = new Set(selected.subjects.map(subject => subject.id));
+    state.data = {
+      user,
+      subjects: catalog.subjects.map(subject => ({ ...subject, active: activeIds.has(subject.id) })),
+      exams: sortExams(exams),
+      examRules: examRules ?? {
+        ...bundledExamRules,
+        'История': { ...bundledExamRules['История'], canRecord: false },
+        'Математика (профиль)': { ...bundledExamRules['Математика (профиль)'], canRecord: false },
+      },
+      usesLegacyRules: examRules === null,
+    };
+    state.phase = 'ready';
+  } catch (error) {
+    if (state.token !== token) return;
+    state.phase = 'error';
+    state.loadError = error.message;
+  }
+  render();
+}
+
+function loadDetails(id) {
+  if (state.details.has(id) || state.demo) return;
+  const entry = { phase: 'loading' };
+  state.details.set(id, entry);
+  api(`/exams/${id}`).then(
+    tasks => Object.assign(entry, { phase: 'ready', tasks }),
+    error => Object.assign(entry, { phase: 'error', message: error.message }),
+  ).finally(() => {
+    if (state.details.get(id) === entry) renderDetails();
+  });
+}
+
+function demoAnswers(limits, primary, seed) {
+  const scores = limits.map(() => 0);
+  const order = limits.map((_, index) => index)
+    .sort((a, b) => (a * 13 + seed * 11) % limits.length - (b * 13 + seed * 11) % limits.length);
+  for (const index of order) {
+    scores[index] = Math.min(limits[index], primary);
+    primary -= scores[index];
+  }
+  return scores.map((score, index) => ({ number: index + 1, score }));
+}
+
+function startDemo() {
+  const active = ['Русский язык', 'Информатика', 'Физика'];
+  const subjects = Object.keys(bundledExamRules).map((name, index) => ({
+    id: index + 1, name, active: active.includes(name),
+  }));
+  const schedule = [
+    { name: active[0], days: [27, 21, 15, 11, 6, 1], points: [34, 37, 36, 40, 42, 44] },
+    { name: active[1], days: [26, 20, 14, 8, 3], points: [15, 18, 19, 21, 24] },
+    { name: active[2], days: [24, 18, 12, 5], points: [18, 24, 23, 30] },
+  ];
+  state.demo = true;
+  state.phase = 'ready';
+  state.details.clear();
+  state.chartSubject = '';
+  state.historySubject = '';
+  state.subjectSearch = '';
+  state.addSubject = null;
+  state.periods.overview = '30';
+  const exams = [];
+  for (const series of schedule) {
+    const subject = subjects.find(item => item.name === series.name);
+    const rules = rulesFor(subject);
+    for (const [index, days] of series.days.entries()) {
+      const id = exams.length + 1;
+      const primary = series.points[index];
+      exams.push({
+        id, subject_id: subject.id, runtime: 155 + (id * 17) % 70,
+        primary_score: primary, test_score: rules.scale[primary],
+        created_at: new Date(Date.now() - days * DAY).toISOString(),
+      });
+      state.details.set(id, { phase: 'ready', tasks: demoAnswers(rules.limits, primary, id) });
+    }
+  }
+  state.data = { user: { id: 'demo', name: 'Саша' }, subjects, exams: sortExams(exams) };
+}
+
+function endDemo() {
+  const url = new URL(location.href);
+  url.searchParams.delete('demo');
+  url.hash = '';
+  history.replaceState(null, '', url);
+  state.demo = false;
+  state.data = null;
+  state.details.clear();
+  if (state.token) loadAccount();
+  else resetSession();
+}
+
+function empty(mark, title, description = '', action = '') {
+  return `<div class="empty">
+    <span class="empty-icon">${icon(mark)}</span>
+    <h3>${title}</h3>
+    ${description ? `<p>${description}</p>` : ''}
+    ${action}
+  </div>`;
+}
+
+function panel(title, subtitle, content, action = '', classes = '') {
+  return `<section class="panel ${classes}">
+    <div class="panel-header">
+      <div><h2>${title}</h2>${subtitle ? `<p>${subtitle}</p>` : ''}</div>
+      ${action}
+    </div>
+    ${content}
+  </section>`;
+}
+
+function pageHeading(title, description, action = '') {
+  return `<div class="page-heading">
+    <div><h1>${title}</h1>${description ? `<p>${description}</p>` : ''}</div>
+    ${action}
+  </div>`;
+}
+
+function breadcrumbs(section, detail) {
+  return `<div class="breadcrumbs"><span>Кабинет</span>${icon('right')}<strong>${section}</strong>
+    ${detail ? `${icon('right')}<span>${detail}</span>` : ''}
+  </div>`;
+}
+
+function shell(content, section, detail = '') {
+  const name = state.data.user.name;
+  const nav = [
+    ['overview', 'Обзор', 'home'],
+    ['subjects', 'Предметы', 'book'],
+    ['history', 'Пробники', 'history'],
+  ];
+  return `<div class="layout">
+    <aside class="sidebar">
+      ${brand()}
+      <nav class="navigation" aria-label="Разделы кабинета">
+        ${nav.map(([href, label, mark]) => `<a class="nav-link" href="#/${href}" ${section === label ? 'aria-current="page"' : ''}>
+          ${icon(mark)}<span>${label}</span>
+        </a>`).join('')}
+      </nav>
+      <button class="nav-link sidebar-exit" data-action="exit">${icon('logout')}<span>${state.demo ? 'Выйти из демо' : 'Выйти'}</span></button>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        ${breadcrumbs(section, detail)}
+        <div class="top-user">
+          ${state.demo ? '<span class="demo-badge"><i></i> Демо-режим</span>' : ''}
+          <span class="avatar" aria-hidden="true">${escapeHtml(Array.from(name.trim())[0]?.toUpperCase() || 'У')}</span>
+          <span class="profile-name">${escapeHtml(name)}</span>
+        </div>
+      </header>
+      <main class="content" id="main" tabindex="-1">${content}</main>
+    </div>
+  </div>`;
+}
+
+function hero() {
+  const hasSubject = activeSubjects().some(subject => rulesFor(subject)?.canRecord);
+  return `<section class="hero">
+    <div class="hero-text">
+      <h2>${hasSubject ? 'Запиши следующий<br>пробник' : 'Начни с выбора<br>предметов'}</h2>
+      <p>${hasSubject ? 'Отметь баллы по заданиям и посмотри, как меняется твой результат.' : 'Выбери, что сдаёшь, и сохрани первый результат. Так появится точка отсчёта.'}</p>
+      ${hasSubject ? button('Добавить пробник', 'add', 'plus', 'button--hero') : button('Выбрать предметы', 'subjects', 'arrow', 'button--hero')}
+    </div>
+    <img class="hero-art" src="/static/img/progress.webp" alt="" width="780" height="520" fetchpriority="high">
+  </section>`;
+}
+
+function metric(title, value, caption, mark, tone) {
+  return `<div class="metric">
+    <div class="metric-content"><h2>${title}</h2><strong>${value}</strong><p>${caption}</p></div>
+    <span class="metric-icon tone-${tone}">${icon(mark)}</span>
+  </div>`;
+}
+
+function overview() {
+  const { user, exams } = state.data;
+  const selected = activeSubjects();
+  const hundred = exams.filter(exam => scoreMax(getSubject(exam.subject_id)) === 100);
+  const best = hundred.reduce((highest, exam) => !highest || exam.test_score > highest.test_score ? exam : highest, null);
+  const period = state.periods.overview;
+  const chartExams = examsFor(state.chartSubject, period);
+  const chartSubjects = state.data.subjects.filter(subject => exams.some(exam => exam.subject_id === subject.id));
+  const graphOptions = `<div class="filters">
+    ${chartSubjects.length > 1 ? subjectSelect('chartSubject', state.chartSubject, chartSubjects, 'Шкала до 100') : ''}
+    ${periodSelect('overview')}
+  </div>`;
+  return shell(`
+    ${pageHeading(`Привет, ${escapeHtml(user.name)}!`, 'Здесь собраны твои результаты и динамика подготовки к ЕГЭ.')}
+    ${hero()}
+    <div class="metrics">
+      ${metric('Пробники', fmt(exams.length), 'За всё время', 'file', 'lavender')}
+      ${metric('Лучший балл', best ? `${fmt(best.test_score)} <small>/ 100</small>` : '—', best ? escapeHtml(getSubject(best.subject_id)?.name ?? '') : 'По 100-балльной шкале', 'trophy', 'mint')}
+      ${metric('Мои предметы', fmt(selected.length), 'В подготовке', 'book', 'amber')}
+    </div>
+    <div class="dashboard-grid">
+      ${panel('Динамика баллов', '', chart(chartExams, getSubject(state.chartSubject) ?? (chartSubjects.length === 1 ? chartSubjects[0] : null)), graphOptions, 'chart-panel')}
+      ${panel('Мои предметы', '', subjectSummary(selected), button('Все', 'subjects', 'right', 'button--text button--reverse'), 'subjects-panel')}
+    </div>
+    ${panel('Последние пробники', '', examTable(exams.slice(0, 5), 'Здесь появятся твои результаты.'), button('Вся история', 'history', 'arrow', 'button--text button--reverse'))}
+  `, 'Обзор');
+}
+
+function subjectSummary(subjects) {
+  if (!subjects.length) return empty('book', 'Выбери, что сдаёшь', '', button('К предметам', 'subjects', 'arrow', 'button--secondary'));
+  return `<div class="subject-summary">${subjects.slice(0, 5).map(subject => {
+    const exams = examsFor(subject.id);
+    const latest = exams[0];
+    const max = scoreMax(subject);
+    return `<a class="subject-summary-row" href="#/subject/${subject.id}">
+      ${subjectIcon(subject)}
+      <span class="summary-label"><strong>${escapeHtml(subject.name)}</strong><small>${countExams(exams.length)}</small></span>
+      <span class="summary-score">${fmt(latest?.test_score)}${latest && max ? `<small> / ${max}</small>` : ''}</span>
+    </a>`;
+  }).join('')}</div>`;
+}
+
+function periodSelect(key) {
+  return `<label class="select-wrap"><span class="visually-hidden">Период</span>
+    <select data-period="${key}">
+      ${['30', '90', 'all'].map(value => `<option value="${value}" ${state.periods[key] === value ? 'selected' : ''}>${periodLabels[value]}</option>`).join('')}
+    </select>
+  </label>`;
+}
+
+function subjectSelect(id, value, subjects, firstLabel = '') {
+  return `<label class="select-wrap"><span class="visually-hidden">Предмет</span>
+    <select id="${id}">
+      ${firstLabel ? `<option value="">${firstLabel}</option>` : ''}
+      ${subjects.map(subject => `<option value="${subject.id}" ${String(subject.id) === String(value) ? 'selected' : ''}>${escapeHtml(subject.name)}</option>`).join('')}
+    </select>
+  </label>`;
+}
+
+function chart(exams, focusSubject) {
+  const max = scoreMax(focusSubject) || 100;
+  const plotExams = exams.filter(exam => focusSubject || scoreMax(getSubject(exam.subject_id)) === 100);
+  if (!plotExams.length) return empty('chart', 'Пока нет результатов', 'Сохрани пробник или выбери другой период.');
+
+  const groups = new Map();
+  for (const exam of [...plotExams].reverse()) {
+    if (!groups.has(exam.subject_id)) groups.set(exam.subject_id, []);
+    groups.get(exam.subject_id).push(exam);
+  }
+  const low = +new Date(plotExams.at(-1).created_at);
+  const high = +new Date(plotExams[0].created_at);
+  const range = high - low;
+  const tickCount = Math.min(5, Math.floor(range / DAY) + 1);
+  const ticks = tickCount === 1 ? [low] : Array.from({ length: tickCount },
+    (_, index) => low + range * index / (tickCount - 1));
+  const axis = max === 5 ? [5, 4, 3, 2, 1, 0] : [100, 75, 50, 25, 0];
+  const x = exam => range ? 2 + 96 * (+new Date(exam.created_at) - low) / range : 50;
+  const y = exam => 100 - 100 * exam.test_score / max;
+  const series = [...groups].map(([id, items], index) => {
+    const subject = getSubject(id);
+    return { items, name: subject?.name ?? 'Предмет', color: lineColors[index % lineColors.length] };
+  });
+  return `<div class="chart">
+    <div class="chart-legend">${series.map(item => `<span><i style="--series:${item.color}"></i>${escapeHtml(item.name)}</span>`).join('')}</div>
+    <div class="chart-frame">
+      <div class="chart-axis" aria-hidden="true">${axis.map(value => `<span>${value}</span>`).join('')}</div>
+      <div class="chart-field" aria-label="Баллы по датам">
+        <div class="chart-grid" aria-hidden="true">${axis.map(() => '<i></i>').join('')}</div>
+        <svg class="chart-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          ${series.map(item => `<polyline points="${item.items.map(exam => `${x(exam)},${y(exam)}`).join(' ')}"
+            stroke="${item.color}" vector-effect="non-scaling-stroke" fill="none" stroke-width="2.5"
+            stroke-linejoin="round" stroke-linecap="round"/>`).join('')}
+        </svg>
+        ${series.map(item => item.items.map(exam => {
+          const label = `${item.name}, ${formatDate(exam.created_at, longDate)} — ${exam.test_score} из ${max}`;
+          return `<a class="chart-point" style="--x:${x(exam)}%;--y:${y(exam)}%;--series:${item.color}"
+            aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}" href="#/exam/${exam.id}"></a>`;
+        }).join('')).join('')}
+      </div>
+      <div class="chart-ticks" aria-hidden="true">${ticks.map(value => `<span>${formatDate(value)}</span>`).join('')}</div>
+    </div>
+  </div>`;
+}
+
+function examTable(exams, emptyMessage) {
+  if (!exams.length) return empty('file', 'Нет пробников', emptyMessage);
+  return `<div class="table-wrap">
+    <table class="exam-table">
+      <thead><tr><th scope="col">Предмет</th><th scope="col">Дата записи</th><th scope="col">Результат</th><th scope="col">Время</th><th scope="col"><span class="visually-hidden">Действия</span></th></tr></thead>
+      <tbody>${exams.map(exam => {
+        const subject = getSubject(exam.subject_id);
+        const name = escapeHtml(subject?.name ?? 'Предмет');
+        const max = scoreMax(subject);
+        return `<tr>
+          <td><a class="table-subject" href="#/exam/${exam.id}">${subjectIcon(subject)}<span>${name}</span></a></td>
+          <td>${formatDate(exam.created_at, longDate)}</td>
+          <td><span class="score-badge">${fmt(exam.test_score)}${max ? ` <small>/ ${max}</small>` : ''}</span></td>
+          <td>${formatRuntime(exam.runtime)}</td>
+          <td><a class="icon-button" href="#/exam/${exam.id}" aria-label="Открыть пробник по предмету ${name}">${icon('right')}</a></td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table>
+  </div>`;
+}
+
+function subjectsPage() {
+  return shell(`
+    ${pageHeading('Предметы', 'Выбери экзамены, к которым готовишься.')}
+    ${state.data.usesLegacyRules ? '<p class="notice">Сервер не отдаёт правила экзаменов. Чтобы добавить пробник по истории или профильной математике, обнови серверную часть.</p>' : ''}
+    <div class="subject-tools">
+      <label class="search-field">${icon('search')}<span class="visually-hidden">Поиск по предметам</span>
+        <input id="subjectSearch" type="search" placeholder="Поиск по предметам" value="${escapeHtml(state.subjectSearch)}">
+      </label>
+    </div>
+    <div id="subjectCatalog">${subjectCatalog()}</div>
+  `, 'Предметы');
+}
+
+function subjectCatalog() {
+  const search = state.subjectSearch.trim().toLocaleLowerCase('ru');
+  const results = state.data.subjects.filter(subject => subject.name.toLocaleLowerCase('ru').includes(search));
+  if (!results.length) return empty('search', 'Предметы не найдены', 'Попробуй изменить запрос.');
+  return [true, false].map(active => {
+    const subjects = results.filter(subject => subject.active === active);
+    if (!subjects.length) return '';
+    return `<section class="subject-section">
+      <h2>${active ? 'Мои предметы' : 'Доступные предметы'}</h2>
+      <div class="subject-cards">${subjects.map(subjectCard).join('')}</div>
+    </section>`;
+  }).join('');
+}
+
+function subjectCard(subject) {
+  const exams = examsFor(subject.id);
+  const latest = exams[0];
+  const max = scoreMax(subject);
+  const action = subject.active
+    ? button('Статистика', `subject/${subject.id}`, 'right', 'button--text button--reverse') + hideSubjectButton(subject.id)
+    : `<button class="button button--secondary" type="button" data-activate="${subject.id}">${icon('plus')} Выбрать</button>`;
+  return `<article class="subject-card">
+    <div class="subject-card-head">
+      ${subjectIcon(subject)}
+      ${!rulesFor(subject)?.canRecord ? '<span class="status-badge">Запись недоступна</span>' : ''}
+    </div>
+    <h3>${escapeHtml(subject.name)}</h3>
+    <p>${countExams(exams.length)}${latest ? ` · Последний результат ${fmt(latest.test_score)}${max ? ` / ${max}` : ''}` : ''}</p>
+    <div class="subject-card-action filters">${action}</div>
+  </article>`;
+}
+
+function hideSubjectButton(id) {
+  return `<button class="button button--secondary" type="button" data-deactivate="${id}">Убрать из моих предметов</button>`;
+}
+
+function restrictionNote(subject) {
+  if (rulesFor(subject)?.canRecord) return '';
+  return `<p class="notice">${icon('info')}<span>По этому предмету пока нельзя сохранить новый пробник. Предыдущие результаты доступны в истории.</span></p>`;
+}
+
+function subjectPage(subject) {
+  if (!subject) return notFound('Предмет не найден', 'subjects', 'Предметы');
+  const period = state.periods.subject;
+  const exams = examsFor(subject.id, period);
+  const max = scoreMax(subject);
+  const scores = exams.map(exam => exam.test_score);
+  const best = scores.length ? Math.max(...scores) : null;
+  const average = scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null;
+  const addExam = rulesFor(subject)?.canRecord ? button('Добавить пробник', `add/${subject.id}`, 'plus') : '';
+  const action = subject.active
+    ? `<div class="filters">${addExam}${hideSubjectButton(subject.id)}</div>`
+    : `<button class="button button--primary" data-activate="${subject.id}">${icon('plus')} Выбрать предмет</button>`;
+  return shell(`
+    <div class="back-link">${button('К предметам', 'subjects', 'back', 'button--text')}</div>
+    ${pageHeading(escapeHtml(subject.name), '', action)}
+    ${restrictionNote(subject)}
+    <div class="metrics">
+      ${metric('Пробники', fmt(exams.length), periodLabels[period], 'file', 'lavender')}
+      ${metric(max === 5 ? 'Лучшая оценка' : 'Лучший балл', fmt(best), max ? `Шкала до ${max}` : '', 'trophy', 'mint')}
+      ${metric(max === 5 ? 'Средняя оценка' : 'Средний балл', fmt(average), periodLabels[period], 'chart', 'amber')}
+    </div>
+    <div class="dashboard-grid">
+      ${panel(max === 5 ? 'Динамика оценок' : 'Динамика баллов', '', chart(exams, subject), periodSelect('subject'), 'chart-panel')}
+      ${panel('Что повторить', 'По последним 5 пробникам за период', '<div id="taskSummary"></div>')}
+    </div>
+    ${panel('Пробники по предмету', '', examTable(exams, 'По этому предмету за выбранный период записей ещё нет.'))}
+  `, 'Предметы', escapeHtml(subject.name));
+}
+
+function historyPage() {
+  const subjects = state.data.subjects.filter(subject => state.data.exams.some(exam => exam.subject_id === subject.id));
+  const exams = examsFor(state.historySubject, state.periods.history);
+  return shell(`
+    ${pageHeading('Пробники', 'История сохранённых результатов.', button('Добавить пробник', 'add', 'plus'))}
+    ${panel('Все результаты', countExams(exams.length), examTable(exams, 'Сохрани результат или измени фильтры.'), `<div class="filters">
+      ${subjectSelect('historySubject', state.historySubject, subjects, 'Все предметы')}
+      ${periodSelect('history')}
+    </div>`)}
+  `, 'Пробники');
+}
+
+function scoreWithMax(score, max) {
+  return `${fmt(score)}${max == null ? '' : ` <small>/ ${max}</small>`}`;
+}
+
+function examPage(exam) {
+  if (!exam) return notFound('Пробник не найден', 'history', 'Пробники');
+  const subject = getSubject(exam.subject_id);
+  const limits = rulesFor(subject)?.limits;
+  const primaryMax = limits?.reduce((sum, score) => sum + score, 0);
+  return shell(`
+    <div class="back-link">${button('К пробникам', 'history', 'back', 'button--text')}</div>
+    ${pageHeading(escapeHtml(subject?.name ?? 'Результат пробника'), formatDate(exam.created_at, longDate), `<button class="button button--danger" data-action="confirm-delete">${icon('trash')} Удалить</button>`)}
+    <div class="metrics">
+      ${metric(scoreMax(subject) === 5 ? 'Оценка' : 'Тестовый балл', scoreWithMax(exam.test_score, scoreMax(subject)), 'Итог пробника', 'trophy', 'mint')}
+      ${metric('Первичный балл', scoreWithMax(exam.primary_score, primaryMax), 'Сумма по заданиям', 'file', 'lavender')}
+      ${metric('Время решения', formatRuntime(exam.runtime), '', 'clock', 'amber')}
+    </div>
+    ${panel('Баллы по заданиям', '', '<div id="examTasks" aria-live="polite"></div>')}
+    <dialog id="deleteDialog" data-exam="${exam.id}" aria-labelledby="deleteTitle">
+      <form method="dialog">
+        <h2 id="deleteTitle">Удалить пробник?</h2>
+        <p>Результат и баллы по заданиям будут удалены из истории.</p>
+        <div class="dialog-actions">
+          <button class="button button--secondary" value="cancel" autofocus>Отмена</button>
+          <button class="button button--danger-solid" type="button" data-action="delete">Удалить пробник</button>
+        </div>
+        <p id="deleteError" class="form-error" role="alert"></p>
+      </form>
+    </dialog>
+  `, 'Пробники', 'Результат');
+}
+
+function taskBreakdown(exam) {
+  const entry = state.details.get(exam.id);
+  if (!entry || entry.phase === 'loading') return '<p class="inline-status" role="status">Загружаем баллы по заданиям…</p>';
+  if (entry.phase === 'error') {
+    return `<div class="inline-status"><p>${escapeHtml(entry.message)}</p>
+      <button class="button button--secondary" data-retry-details="${exam.id}">Повторить</button></div>`;
+  }
+  if (!entry.tasks.length) return empty('file', 'Баллы по заданиям недоступны');
+  const limits = rulesFor(getSubject(exam.subject_id))?.limits;
+  return `<div class="task-results">${entry.tasks.map(task => {
+    const max = limits?.[task.number - 1];
+    const tone = max == null ? 'neutral' : task.score === max ? 'good' : task.score === 0 ? 'bad' : 'partial';
+    return `<div class="task-result task-result--${tone}">
+      <span>№ ${task.number}</span><strong>${scoreWithMax(task.score, max)}</strong>
+    </div>`;
+  }).join('')}</div>
+  ${limits ? '<div class="task-legend"><span>Максимум</span><span>Часть баллов</span><span>Ноль баллов</span></div>' : ''}`;
+}
+
+function weakTasks(exams, subject) {
+  if (!exams.length) return empty('chart', 'Пока нет данных', 'Сохрани пробник, чтобы увидеть, где теряешь баллы.');
+  const entries = exams.map(exam => state.details.get(exam.id));
+  if (entries.some(entry => !entry || entry.phase === 'loading')) return '<p class="inline-status" role="status">Сравниваем баллы по заданиям…</p>';
+  const tasks = entries.filter(entry => entry.phase === 'ready').flatMap(entry => entry.tasks);
+  const limits = rulesFor(subject)?.limits;
+  if (!tasks.length || !limits) return '<p class="inline-status">Баллы по заданиям недоступны.</p>';
+  const totals = new Map();
+  for (const task of tasks) {
+    const max = limits[task.number - 1];
+    if (!max) continue;
+    const total = totals.get(task.number) ?? { score: 0, max: 0 };
+    total.score += task.score;
+    total.max += max;
+    totals.set(task.number, total);
+  }
+  const weakest = [...totals].map(([number, total]) => ({
+    number, rate: total.score / total.max,
+  })).filter(item => item.rate < 1).sort((a, b) => a.rate - b.rate || a.number - b.number).slice(0, 3);
+
+  if (!weakest.length) return empty('check', 'Все задания на максимум', 'По пробникам с доступными баллами.');
+  return `<div class="weak-tasks">
+    ${weakest.map(({ number, rate }) => `<div class="weak-task">
+      <span>Задание № ${number}</span><strong>${Math.round(rate * 100)}%</strong>
+      <progress value="${rate}" max="1" aria-label="Доля набранных баллов за задание № ${number}"></progress>
+    </div>`).join('')}
+    <p>Доля набранных баллов от максимума.</p>
+  </div>`;
+}
+
+function renderDetails() {
+  if (!state.data) return;
+  const [page, id] = route();
+  if (page === 'exam') {
+    const exam = getExam(id);
+    const target = document.querySelector('#examTasks');
+    if (!exam || !target) return;
+    loadDetails(exam.id);
+    target.innerHTML = taskBreakdown(exam);
+  }
+  if (page === 'subject') {
+    const subject = getSubject(id);
+    const target = document.querySelector('#taskSummary');
+    if (!subject || !target) return;
+    const exams = examsFor(subject.id, state.periods.subject).slice(0, 5);
+    exams.forEach(exam => loadDetails(exam.id));
+    target.innerHTML = weakTasks(exams, subject);
+  }
+}
+
+function draftKey(id) {
+  return `progresege_draft_${state.data.user.id}_${id}`;
+}
+
+function readDraft(id) {
+  const key = draftKey(id);
+  try {
+    return state.drafts.get(key) ?? JSON.parse(storage(key)) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function writeDraft(form) {
+  const key = draftKey(form.dataset.subject);
+  const draft = Object.fromEntries(new FormData(form));
+  state.drafts.set(key, draft);
+  if (!state.demo) storage(key, JSON.stringify(draft));
+}
+
+function addPage(id) {
+  const selected = activeSubjects();
+  const available = selected.filter(subject => rulesFor(subject)?.canRecord);
+  const requested = getSubject(id);
+  const subject = available.find(item => String(item.id) === String(id || state.addSubject)) ?? available[0];
+  const heading = pageHeading('Добавить пробник', 'Внеси первичные баллы по заданиям.');
+  if (!subject || (requested?.active && !rulesFor(requested)?.canRecord)) {
+    const description = selected.length ? 'Запись пробников по выбранным предметам пока недоступна.' : 'Сначала выбери предмет, чтобы открыть форму записи.';
+    return shell(heading + panel('Выбери предмет', '', empty('book', description, '', button('К предметам', 'subjects', 'arrow', 'button--secondary'))), 'Пробники', 'Новый пробник');
+  }
+  const limits = rulesFor(subject).limits;
+  const primaryMax = limits.reduce((sum, limit) => sum + limit, 0);
+  const draft = readDraft(subject.id);
+  return shell(`
+    <div class="back-link">${button('К пробникам', 'history', 'back', 'button--text')}</div>
+    ${heading}
+    <form id="examForm" data-subject="${subject.id}">
+      <section class="panel form-panel">
+        <h2>О пробнике</h2>
+        <div class="form-grid">
+          <label class="field">Предмет
+            <select id="addSubject">${available.map(item => `<option value="${item.id}" ${item.id === subject.id ? 'selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}</select>
+          </label>
+          <label class="field">Время решения, мин
+            <input name="runtime" inputmode="numeric" type="number" min="0" max="2147483647" step="1" value="${escapeHtml(draft.runtime)}" placeholder="Необязательно">
+          </label>
+        </div>
+      </section>
+      <section class="panel form-panel">
+        <div class="panel-header">
+          <div><h2>Первичные баллы</h2><p>Пустые поля считаются нулями.</p></div>
+          <button class="button button--secondary" type="button" data-action="clear-scores">Очистить баллы</button>
+        </div>
+        <div class="task-inputs">${limits.map((max, index) => {
+          const number = index + 1;
+          const name = `task_number_${number}`;
+          return `<label class="task-input">
+            <span>№ ${number} <small>из ${max}</small></span>
+            <input type="number" name="${name}" min="0" max="${max}" step="1" inputmode="numeric"
+              value="${escapeHtml(draft[name])}" placeholder="0" aria-label="Задание ${number}, максимум ${max}">
+          </label>`;
+        }).join('')}</div>
+        <div class="form-footer">
+          <span>Первичные баллы <output id="primaryTotal" aria-live="polite">0</output><small> / ${primaryMax}</small></span>
+          <button class="button button--primary" type="submit" ${state.savingAccount === state.data ? 'disabled' : ''}>${icon('check')} Сохранить пробник</button>
+        </div>
+        <p class="form-error" id="examError" role="alert"></p>
+      </section>
+    </form>
+  `, 'Пробники', 'Новый пробник');
+}
+
+function notFound(title, href, section) {
+  return shell(panel(title, '', empty('file', 'Проверь ссылку или вернись к списку.', '', button('Вернуться', href, 'back', 'button--secondary'))), section);
+}
+
+function authPage() {
+  const register = state.authMode === 'register';
+  const notice = state.notice ? `<p class="notice">${icon('info')}<span>${escapeHtml(state.notice)}</span></p>` : '';
+  return `<main class="auth-layout" id="main" tabindex="-1">
+    <section class="auth-visual">
+      ${brand()}
+      <div class="auth-intro">
+        <h1>Твой прогресс<br>в подготовке к ЕГЭ</h1>
+        <p>Сохраняй результаты пробников, следи за баллами и находи задания, которые стоит повторить.</p>
+      </div>
+      <img class="auth-art" src="/static/img/progress.webp" width="780" height="520" alt="" fetchpriority="high">
+    </section>
+    <section class="auth-content" aria-labelledby="authTitle">
+      <div class="auth-form-wrap">
+        <h2 id="authTitle">${register ? 'Создать аккаунт' : 'Войти в кабинет'}</h2>
+        <p class="auth-instructions">${register ? 'Выбери имя пользователя и пароль.' : 'Введи имя пользователя и пароль.'}</p>
+        ${notice}
+        <form id="authForm">
+          <label class="field">Имя пользователя
+            <input name="name" autocomplete="username" autocapitalize="off" spellcheck="false" required placeholder="Твоё имя пользователя">
+          </label>
+          <label class="field">Пароль
+            <span class="password-field">
+              <input name="password" id="password" type="password" autocomplete="${register ? 'new-password' : 'current-password'}" required placeholder="Твой пароль">
+              <button class="icon-button" type="button" data-action="password" aria-label="Показать пароль" aria-controls="password">${icon('eye')}</button>
+            </span>
+          </label>
+          <p class="form-error" id="authError" role="alert"></p>
+          <button class="button button--primary auth-submit" type="submit">${register ? 'Зарегистрироваться' : 'Войти'}${icon('arrow')}</button>
+        </form>
+        <p class="auth-switch">${register ? 'Уже есть аккаунт?' : 'Впервые здесь?'}
+          <button class="text-button" data-action="auth-mode">${register ? 'Войти' : 'Создать аккаунт'}</button>
+        </p>
+        <div class="demo-link"><button class="button button--secondary" data-action="demo">${icon('chart')} Посмотреть демо</button></div>
+      </div>
+    </section>
+  </main>`;
+}
+
+function render() {
+  if (state.phase === 'loading') {
+    app.innerHTML = '<main class="boot" id="main" tabindex="-1"><p role="status">Загружаем кабинет…</p></main>';
+    return;
+  }
+  if (state.phase === 'error') {
+    app.innerHTML = `<main class="boot" id="main" tabindex="-1">
+      <div class="panel boot-panel">${brand()}<h1>Кабинет не загрузился</h1><p>${escapeHtml(state.loadError)}</p>
+        <div class="filters"><button class="button button--primary" data-action="reload">Повторить</button>
+        <button class="button button--secondary" data-action="exit">Выйти</button></div>
+      </div>
+    </main>`;
+    return;
+  }
+  if (!state.data) {
+    app.innerHTML = authPage();
+    return;
+  }
+  const [page, id] = route();
+  const pages = {
+    subjects: subjectsPage,
+    subject: () => subjectPage(getSubject(id)),
+    history: historyPage,
+    exam: () => examPage(getExam(id)),
+    add: () => addPage(id),
+  };
+  app.innerHTML = Object.hasOwn(pages, page) ? pages[page]() : overview();
+  renderDetails();
+  const examForm = document.querySelector('#examForm');
+  if (examForm) updatePrimary(examForm);
+}
+
+function updatePrimary(form) {
+  const values = [...form.querySelectorAll('input[name^="task_number_"]')];
+  const sum = values.reduce((total, input) => total + (input.valueAsNumber || 0), 0);
+  form.querySelector('#primaryTotal').value = sum;
+}
+
+function renderFilter(control) {
+  const selector = control.id ? `#${control.id}` : `[data-period="${control.dataset.period}"]`;
+  render();
+  document.querySelector(selector)?.focus({ preventScroll: true });
+}
+
+async function updateSubjectSelection(id, button, active) {
+  const account = state.data;
+  const subject = getSubject(id);
+  if (!subject || subject.active === active) return;
+  button.disabled = true;
+  try {
+    if (!state.demo) {
+      try {
+        const action = active ? 'activate' : 'deactivate';
+        await api(`/subjects/${subject.id}/${action}`, { method: 'PATCH' });
+      } catch (error) {
+        if (!active || error.status !== 404) throw error;
+        await api('/subjects', { method: 'POST', body: { subject_id: subject.id } });
+      }
+    }
+    if (account !== state.data) return;
+    subject.active = active;
+    navigate(active ? `subject/${subject.id}` : 'subjects');
+    showToast(active ? 'Предмет добавлен' : 'Предмет убран из списка. Пробники сохранены.');
+  } catch (error) {
+    if (account === state.data) {
+      showToast(error.message, true);
+    }
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function deleteExam(button) {
+  const dialog = button.closest('dialog');
+  const exam = getExam(dialog.dataset.exam);
+  const account = state.data;
+  button.disabled = true;
+  try {
+    if (!state.demo) await api(`/exams/${exam.id}`, { method: 'DELETE' });
+    if (account !== state.data) return;
+    state.data.exams = state.data.exams.filter(item => item.id !== exam.id);
+    state.details.delete(exam.id);
+    if (!examsFor(exam.subject_id).length) {
+      if (state.historySubject === String(exam.subject_id)) state.historySubject = '';
+      if (state.chartSubject === String(exam.subject_id)) state.chartSubject = '';
+    }
+    dialog.close();
+    navigate('history');
+    showToast('Пробник удалён');
+  } catch (error) {
+    dialog.querySelector('#deleteError').textContent = error.status >= 500 ? 'Сервер не смог удалить пробник. Запись осталась в истории.' : error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function submitAuth(form, fields) {
+  const body = { name: fields.get('name'), password: fields.get('password') };
+  if (!body.name.trim()) throw new Error('Введи имя пользователя.');
+  if (state.authMode === 'register') {
+    try {
+      await api('/register', { method: 'POST', body });
+    } catch (error) {
+      if (error.status >= 500) throw new Error('Не удалось создать аккаунт. Попробуй другое имя или войди, если аккаунт уже есть.');
+      throw error;
+    }
+  }
+  const data = await api('/login', { method: 'POST', body });
+  if (!form.isConnected || state.demo) return;
+  state.token = data.access_token;
+  state.notice = '';
+  storage(TOKEN_KEY, state.token);
+  await loadAccount();
+  document.querySelector('#main')?.focus({ preventScroll: true });
+}
+
+async function submitExam(form, fields) {
+  const subject = getSubject(form.dataset.subject);
+  const rules = rulesFor(subject);
+  const account = state.data;
+  if (!subject?.active || !rules?.canRecord) throw new Error('Запись пробников по этому предмету недоступна.');
+  const tasks = rules.limits.map((_, index) => ({
+    number: index + 1, score: Number(fields.get(`task_number_${index + 1}`)),
+  }));
+  const answers = Object.fromEntries(tasks.map(task => [`task_number_${task.number}`, task.score]));
+  const runtime = Number(fields.get('runtime'));
+  const key = draftKey(subject.id);
+  let id;
+  if (state.demo) {
+    const primary = tasks.reduce((sum, task) => sum + task.score, 0);
+    id = Math.max(0, ...state.data.exams.map(exam => exam.id)) + 1;
+    state.data.exams.unshift({
+      id, subject_id: subject.id, runtime, primary_score: primary,
+      test_score: rules.scale[primary], created_at: new Date().toISOString(),
+    });
+    state.details.set(id, { phase: 'ready', tasks });
+  } else {
+    const result = await api('/exams', { method: 'POST', body: { subject_id: subject.id, runtime, answers } });
+    if (account !== state.data) return;
+    id = result.exam_id;
+  }
+  state.drafts.delete(key);
+  storage(key, null);
+
+  if (!state.demo) {
+    try {
+      const exams = await api('/exams');
+      if (account !== state.data) return;
+      state.data.exams = sortExams(exams);
+    } catch (error) {
+      if (account === state.data) {
+        state.phase = 'error';
+        state.loadError = 'Пробник сохранён. Не удалось обновить историю.';
+        navigate(`exam/${id}`);
+      }
+      return;
+    }
+  }
+  navigate(`exam/${id}`);
+  showToast(state.demo ? 'Пробник добавлен в демо' : 'Пробник сохранён');
+}
+
+document.addEventListener('click', event => {
+  if (event.target.closest('.skip-link')) {
+    event.preventDefault();
+    document.querySelector('#main')?.focus();
+    return;
+  }
+
+  const button = event.target.closest('button');
+  if (!button) return;
+  const { action, activate, deactivate, retryDetails } = button.dataset;
+  if (activate) updateSubjectSelection(activate, button, true);
+  if (deactivate) updateSubjectSelection(deactivate, button, false);
+  if (retryDetails) {
+    state.details.delete(Number(retryDetails));
+    renderDetails();
+  }
+  switch (action) {
+    case 'auth-mode': {
+      const name = document.querySelector('#authForm [name="name"]').value;
+      state.authMode = state.authMode === 'register' ? 'login' : 'register';
+      state.notice = '';
+      render();
+      const input = document.querySelector('#authForm [name="name"]');
+      input.value = name;
+      input.focus();
+      break;
+    }
+    case 'password': {
+      const field = document.querySelector('#password');
+      const reveal = field.type === 'password';
+      field.type = reveal ? 'text' : 'password';
+      button.innerHTML = icon(reveal ? 'eyeOff' : 'eye');
+      button.setAttribute('aria-label', reveal ? 'Скрыть пароль' : 'Показать пароль');
+      break;
+    }
+    case 'demo':
+      startDemo();
+      navigate('overview');
+      break;
+    case 'exit':
+      if (state.demo) endDemo();
+      else {
+        history.replaceState(null, '', location.pathname + location.search);
+        resetSession();
+      }
+      break;
+    case 'reload':
+      loadAccount();
+      break;
+    case 'clear-scores': {
+      const form = button.closest('form');
+      form.querySelectorAll('input[name^="task_number_"]').forEach(input => { input.value = ''; });
+      writeDraft(form);
+      updatePrimary(form);
+      break;
+    }
+    case 'confirm-delete':
+      document.querySelector('#deleteDialog').showModal();
+      break;
+    case 'delete':
+      deleteExam(button);
+      break;
+  }
+});
+
+document.addEventListener('input', event => {
+  const input = event.target;
+  const form = input.closest('#examForm');
+  if (form) {
+    writeDraft(form);
+    updatePrimary(form);
+  }
+  if (input.id === 'subjectSearch') {
+    state.subjectSearch = input.value;
+    document.querySelector('#subjectCatalog').innerHTML = subjectCatalog();
+  }
+});
+
+document.addEventListener('change', event => {
+  const control = event.target;
+  if (control.dataset.period) {
+    state.periods[control.dataset.period] = control.value;
+    renderFilter(control);
+  }
+  if (control.id === 'historySubject' || control.id === 'chartSubject') {
+    state[control.id] = control.value;
+    renderFilter(control);
+  }
+  if (control.id === 'addSubject') {
+    state.addSubject = control.value;
+    navigate(`add/${control.value}`);
+  }
+});
+
+document.addEventListener('submit', async event => {
+  const form = event.target;
+  if (form.id !== 'authForm' && form.id !== 'examForm') return;
+  event.preventDefault();
+  const button = form.querySelector('button[type="submit"]');
+  const account = form.id === 'examForm' ? state.data : null;
+  if (button.disabled || (account && state.savingAccount === account)) return;
+  if (account) state.savingAccount = account;
+  button.disabled = true;
+  const error = form.querySelector('.form-error');
+  error.textContent = '';
+  try {
+    const fields = new FormData(form);
+    if (form.id === 'authForm') await submitAuth(form, fields);
+    else await submitExam(form, fields);
+  } catch (exception) {
+    if (error.isConnected) error.textContent = exception.message;
+    else if (account && state.data === account) showToast(exception.message, true);
+  } finally {
+    if (account && state.savingAccount === account) {
+      state.savingAccount = null;
+      const currentButton = document.querySelector('#examForm button[type="submit"]');
+      if (currentButton) currentButton.disabled = false;
+    }
+    button.disabled = false;
+  }
+});
+
+window.addEventListener('hashchange', () => {
+  render();
+  window.scrollTo(0, 0);
+  document.querySelector('#main')?.focus({ preventScroll: true });
+});
+
+if (state.demo) {
+  startDemo();
+  render();
+} else if (state.token) {
+  loadAccount();
+} else {
+  state.phase = 'ready';
+  render();
+}

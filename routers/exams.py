@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import ValidationError
 
 from models import subject
@@ -70,6 +70,34 @@ ANSWER_MODELS = {
     "Испанский язык": (SpanishAnswer, SpanishAnswerCreate),
     "Китайский язык": (ChineseAnswer, ChineseAnswerCreate),
 }
+
+
+@router.get("/exam-rules")
+def get_exam_rules(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    rules = {}
+    for name, (answer_model, answer_schema) in ANSWER_MODELS.items():
+        scale = SCORE_TABLES.get(name) or {}
+        properties = answer_schema.model_json_schema()["properties"]
+        columns = [
+            column.name for column in answer_model.__table__.columns
+            if column.name.startswith("task_number_")
+        ]
+        limits = [
+            properties[column]["maximum"] for column in columns
+            if column in properties and "maximum" in properties[column]
+        ]
+        rules[name] = {
+            "limits": limits,
+            "scale": scale,
+            "canRecord": (
+                set(columns) == properties.keys()
+                and len(limits) == len(columns)
+                and set(range(sum(limits) + 1)).issubset(scale)
+            ),
+        }
+    return rules
+
 
 @router.get("/exams")
 def get_exams(
